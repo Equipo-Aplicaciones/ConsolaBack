@@ -38,6 +38,7 @@ import "./jobs/fixOfflineUpdatesJob.js";
 import { initCronJobs } from "./jobs/distibucionAlert.js";
 import { initScheduledTaskJob } from "./jobs/scheduledTaskJob.js";
 import { tareaCodigosQuemables } from "./jobs/tareaCodigosQuemables.js";
+import { copiaCodigosEmpresa2 } from "./jobs/copiaCodigosEmpresa2.js";
 import { totemsStatusJob } from "./jobs/totemsStatusJob.js";
 import { iniciarVendedorScheduler } from "./jobs/vendedorScheduler.js";
 
@@ -45,6 +46,7 @@ if (process.env.DISABLE_CRON_JOBS !== "true") {
   initScheduledTaskJob();
   initCronJobs();
   tareaCodigosQuemables();
+  copiaCodigosEmpresa2();
   totemsStatusJob();
   iniciarVendedorScheduler();
 }
