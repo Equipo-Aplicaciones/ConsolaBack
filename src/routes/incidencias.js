@@ -62,11 +62,12 @@ const baseConsulta = (trx = db) =>
    GET /incidencias
    Filtros: ?connection_id=  ?estado=ABIERTA,EN_SEGUIMIENTO
             ?categoria=  ?search=
+            ?desde=YYYY-MM-DD  ?hasta=YYYY-MM-DD (por fecha de la incidencia, ambos incluidos)
 ========================================================= */
 
 router.get("/", async (req, res) => {
   try {
-    const { connection_id, estado, categoria, search } = req.query;
+    const { connection_id, estado, categoria, search, desde, hasta } = req.query;
 
     const query = baseConsulta()
       .select(
@@ -100,6 +101,17 @@ router.get("/", async (req, res) => {
 
     if (categoria) {
       query.where("i.categoria", String(categoria));
+    }
+
+    // Rango por fecha de la incidencia (día en hora de Santiago)
+    for (const [valor, operador] of [[desde, ">="], [hasta, "<="]]) {
+      if (!valor) continue;
+
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(valor)) || Number.isNaN(new Date(`${valor}T00:00:00Z`).getTime())) {
+        return res.status(400).json({ error: "Las fechas deben tener el formato AAAA-MM-DD" });
+      }
+
+      query.whereRaw(`(i.fecha_incidencia AT TIME ZONE 'America/Santiago')::date ${operador} ?::date`, [valor]);
     }
 
     if (search) {
