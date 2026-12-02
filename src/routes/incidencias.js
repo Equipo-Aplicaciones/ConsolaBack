@@ -4,7 +4,7 @@ import { allowRoles } from "../middleware/roleMiddleware.js";
 
 const router = express.Router();
 
-router.use(allowRoles("Admin", "N1", "N2"));
+router.use(allowRoles("Admin", "N2"));
 
 const GRUPO_ESTADO = "INCIDENCIA";
 
