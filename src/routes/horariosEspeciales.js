@@ -28,6 +28,7 @@ router.get("/", allowRoles("Admin", "Comercial", "Zonal"), async (req, res) => {
         "he.activo"
       )
       .where("he.activo", true)
+      .where("c.cerrado", false)
       .orderBy(["c.name", "he.fecha"]);
 
     const grouped = {};
@@ -90,6 +91,7 @@ router.get("/he/:connectionId", allowRoles("Admin", "Comercial", "Zonal"), async
         "he.activo"
       )
       .where("he.connection_id", connectionId)
+      .where("c.cerrado", false)
       .orderBy("he.fecha");
 
     if (!rows.length) {

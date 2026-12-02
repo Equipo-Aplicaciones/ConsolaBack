@@ -258,6 +258,7 @@ router.get( "/estado-horario", allowRoles("Admin", "N2"), async (req, res) => {
 
       const conexiones = await mgmtDb("connections")
         .where("empresa_id",empresaInternaId)
+        .where("cerrado", false)
         .select("id", "codLocal", "name", "activo");
 
 

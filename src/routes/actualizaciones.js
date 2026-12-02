@@ -204,6 +204,7 @@ router.get("/estado-horario/resumen", async (req, res) => {
 
     const conexiones = await mgmtDb("connections")
       .where("empresa_id", empresaInternaId )
+      .where("cerrado", false)
       .select("id", "codLocal", "name", "activo");
 
 
@@ -619,6 +620,7 @@ router.get("/deliverhub", async (req, res) => {
 
     const data = await db("pc_respuestas as p")
       .join("connections as c", "c.codLocal", "p.codlocal")
+      .where("c.cerrado", false)
       .select(
         "p.id",
         "p.codlocal",
