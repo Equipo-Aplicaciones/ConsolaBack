@@ -179,6 +179,23 @@ router.get("/paneladmin",  async (req, res) => {
     const query = mgmtDb("connections")
       .select("id", "name", "host", "codLocal", "zonal",
         "kiosko", "ck", "kds", "c_kds", "llamador", "c_llamador", "created_at","activo", "rut", "razon_social","empresa_id", "formato", "caracteristicas")
+      // Estado de la incidencia más relevante del local, para mostrar un icono junto al nombre:
+      // Abierta > En seguimiento > Resuelta (esta última solo si se resolvió en los últimos 7 días).
+      .select(mgmtDb.raw(`(
+        SELECT e.codigo
+        FROM incidencias i
+        JOIN estados e ON e.id = i.estado_id
+        WHERE i.connection_id = connections.id
+          AND (e.codigo <> 'RESUELTA' OR i.resuelta_at >= now() - interval '7 days')
+        ORDER BY CASE e.codigo WHEN 'ABIERTA' THEN 1 WHEN 'EN_SEGUIMIENTO' THEN 2 ELSE 3 END, i.fecha_incidencia DESC
+        LIMIT 1
+      ) AS incidencia_estado`))
+      .select(mgmtDb.raw(`(
+        SELECT COUNT(*)::int
+        FROM incidencias i
+        JOIN estados e ON e.id = i.estado_id
+        WHERE i.connection_id = connections.id AND e.codigo <> 'RESUELTA'
+      ) AS incidencias_pendientes`))
       .where("cerrado", false)
       .orderBy("name", "asc");
 
