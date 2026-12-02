@@ -20,6 +20,11 @@ const TABLA = "CodigoUnico.dbo.codigos";
 
 const TITULO_NOTIFICACION = "Copia de códigos a Empresa 2";
 
+// Tarea (tipo OTRO) en la que se ve el resultado: se busca por código (la crea la migración
+// 20261203100000). Los resultados se guardan contra un local, igual que la tarea de códigos quemables.
+const CODIGO_TAREA = "COPIA-CODIGOS-EMPRESA2";
+const CONEXION_RESULTADO = 10;
+
 // Columnas que se copian. `id` es identity en cada servidor y no se copia.
 const COLUMNAS = [
   { nombre: "codigo", tipo: () => sql.Char(30) },
@@ -232,7 +237,47 @@ async function avisarAdmins(contenido, db = mgmtDb) {
   });
 }
 
-// `db` (base de gestión donde se guardan los avisos) se puede reemplazar en pruebas
+/**
+ * Guarda el resultado para verlo en Administración > Tareas, como hace la tarea de códigos quemables:
+ * las tareas de tipo OTRO guardan su resultado contra un local (10 = LABORATORIO TARRAGONA). La tarea
+ * se busca por su código; si no existe (falta la migración) se avisa en el log y no se rompe nada.
+ *
+ * Un reintento sin cambios (día 30, o el 1 de marzo tras un febrero bisiesto) no pisa el resultado de
+ * una copia hecha hace menos de 3 días: así se sigue viendo cuántos códigos se copiaron.
+ */
+async function registrarResultado({ estado, mensaje, sinCambios = false }, db = mgmtDb) {
+  try {
+    const tarea = await db("scheduled_tasks").where({ codigo: CODIGO_TAREA }).first("id");
+
+    if (!tarea) {
+      console.warn(`[CÓDIGOS EMPRESA 2] No existe la tarea ${CODIGO_TAREA}; no se guardó el resultado`);
+      return;
+    }
+
+    const previo = await db("scheduled_task_results")
+      .where({ task_id: tarea.id, connection_id: CONEXION_RESULTADO })
+      .first("estado", "mensaje", "created_at");
+
+    const reciente = previo && Date.now() - new Date(previo.created_at).getTime() < 3 * 24 * 60 * 60 * 1000;
+
+    if (sinCambios && reciente && previo.estado === "OK" && String(previo.mensaje).startsWith("Se copiaron")) {
+      return;
+    }
+
+    const ahora = new Date();
+
+    await db("scheduled_task_results")
+      .insert({ task_id: tarea.id, connection_id: CONEXION_RESULTADO, estado, mensaje, created_at: ahora })
+      .onConflict(["task_id", "connection_id"])
+      .merge({ estado, mensaje, created_at: ahora });
+
+    await db("scheduled_tasks").where({ id: tarea.id }).update({ ultima_ejecucion: ahora, updated_at: ahora });
+  } catch (error) {
+    console.error("[CÓDIGOS EMPRESA 2] No se pudo guardar el resultado de la tarea:", error.message);
+  }
+}
+
+// `db` (base de gestión donde se guardan avisos y resultados) se puede reemplazar en pruebas
 export async function ejecutarCopiaCodigosEmpresa2({ db = mgmtDb, ...opciones } = {}) {
   try {
     const r = await copiarCodigosAEmpresa2(opciones);
@@ -247,14 +292,24 @@ export async function ejecutarCopiaCodigosEmpresa2({ db = mgmtDb, ...opciones } 
     }
 
     if (r.copiados > 0) {
-      await avisarAdmins(
-        `Se copiaron ${r.copiados} código(s) quemable(s) (prefijos ${r.prefijos.join(", ")}) a la Empresa 2.`,
-        db
-      );
+      const mensaje = `Se copiaron ${r.copiados} código(s) quemable(s) (prefijos ${r.prefijos.join(", ")}) a la Empresa 2.`;
+
+      await avisarAdmins(mensaje, db);
+      await registrarResultado({ estado: "OK", mensaje }, db);
     } else if (r.faltaMesEsperado) {
-      await avisarAdmins(
+      const mensaje =
         `No hay códigos quemables con prefijo ${r.esperado} ni en la Empresa 1 ni en la Empresa 2: ` +
-        "revise la generación automática del día 28. No se copió nada.",
+        "revise la generación automática del día 28. No se copió nada.";
+
+      await avisarAdmins(mensaje, db);
+      await registrarResultado({ estado: "ERROR", mensaje }, db);
+    } else {
+      await registrarResultado(
+        {
+          estado: "OK",
+          mensaje: `Sin cambios: la Empresa 2 ya tiene todos los códigos (prefijos ${r.prefijos.join(", ")}).`,
+          sinCambios: true
+        },
         db
       );
     }
@@ -263,7 +318,10 @@ export async function ejecutarCopiaCodigosEmpresa2({ db = mgmtDb, ...opciones } 
   } catch (error) {
     console.error("[CÓDIGOS EMPRESA 2] Error en la copia:", error);
 
-    await avisarAdmins(`Error copiando los códigos quemables a la Empresa 2: ${error.message}`, db).catch(() => {});
+    const mensaje = `Error copiando los códigos quemables a la Empresa 2: ${error.message}`;
+
+    await avisarAdmins(mensaje, db).catch(() => {});
+    await registrarResultado({ estado: "ERROR", mensaje }, db);
 
     return { error: error.message };
   }
