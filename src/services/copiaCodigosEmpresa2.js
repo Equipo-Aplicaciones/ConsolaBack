@@ -7,8 +7,9 @@ import { getSqlServerPool } from "../db/dbCentral.js";
 
    Los códigos se generan automáticamente el día 28 en el servidor de la Empresa 1
    (CodigoUnico.dbo.codigos) y corresponden al MES SIGUIENTE. Se copian a la misma tabla del servidor
-   de la Empresa 2 los días 29, 30, 31 y 1 (los últimos son reintentos: si ya está todo copiado no
-   hacen nada; el 1 cubre febrero, que no siempre tiene día 29).
+   de la Empresa 2 los días 29 y 30 (el 30 es un reintento: si ya está todo copiado no hace nada) y,
+   como febrero no tiene esos días, el 1 de marzo a las 07:00, antes de la tarea de códigos quemables
+   (correo) de las 08:30.
 
    Solo se AGREGAN los códigos que faltan en la Empresa 2. Lo que ya existe allá (incluidos los códigos
    ya quemados) no se modifica ni se borra, así que se puede ejecutar las veces que haga falta.
