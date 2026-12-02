@@ -53,7 +53,8 @@ router.get("/", allowRoles("Admin", "Comercial", "Zonal"), async (req, res) => {
           LEFT JOIN users u ON u.id = c.zonal`;
 
     const params = [];
-    const where = [];
+    // Los locales cerrados no se listan
+    const where = [`c.cerrado = false`];
 
     /*  FILTRO ZONAL  */
 
@@ -382,6 +383,7 @@ router.post("/bulk", allowRoles("Admin", "Zonal"), async (req, res) => {
 
     const connections = await mgmtDb("connections")
       .whereIn("id", connectionIds)
+      .where("cerrado", false)
       .select("id");
 
     if (connections.length !== connectionIds.length) {

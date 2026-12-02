@@ -36,6 +36,7 @@ async function obtenerEstado(codigo, trx = db) {
 const baseConsulta = (trx = db) =>
   trx("incidencias as i")
     .join("connections as c", "c.id", "i.connection_id")
+    .where("c.cerrado", false)
     .join("estados as e", "e.id", "i.estado_id")
     .leftJoin("users as u", "u.id", "i.creado_por")
     .select(
@@ -191,7 +192,7 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ error: "Debe ingresar un título" });
     }
 
-    const local = await db("connections").where({ id: connectionId }).first("id");
+    const local = await db("connections").where({ id: connectionId, cerrado: false }).first("id");
 
     if (!local) {
       return res.status(400).json({ error: "El local seleccionado no existe" });

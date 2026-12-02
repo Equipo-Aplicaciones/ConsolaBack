@@ -100,6 +100,7 @@ export async function enviarCorreoGestionesQueInician(
     .join("estados as e", "e.id", "g.estado_id")
     .leftJoin("users as uc", "uc.id", "g.creado_por")
     .leftJoin("gestiones_locales as gl", "gl.gestion_id", "g.id")
+    .leftJoin("connections as cl", "cl.id", "gl.connection_id")
     .where("e.codigo", "PENDIENTE")
     .whereRaw("g.fecha_inicio = ?::date", [hoy])
     .groupBy(
@@ -117,7 +118,7 @@ export async function enviarCorreoGestionesQueInician(
       "g.perfil_asignado",
       "uc.full_name as creador",
       "uc.email as creador_email",
-      db.raw("COUNT(gl.id) AS locales")
+      db.raw("COUNT(CASE WHEN cl.cerrado = false THEN gl.id END) AS locales")
     )
     .orderBy("g.id");
 

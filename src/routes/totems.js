@@ -3,6 +3,9 @@ import mgmtDb from "../db/adminDb.js";
 
 const router = express.Router();
 
+// Deja fuera los tótems de locales cerrados (c es el alias de connections en un LEFT JOIN)
+const SIN_CERRADOS = "COALESCE(c.cerrado, false) = false";
+
 /** Obtiene el estado de los tótems del día actual.
  *Devuelve un registro por tótem.*/
 
@@ -12,6 +15,7 @@ router.get("/", async (req, res) => {
     const registros = await mgmtDb("totem_estado_diario as ted")
     .distinctOn("ted.connection_id","ted.totem_numero")
     .leftJoin("connections as c","c.id","ted.connection_id")
+    .whereRaw(SIN_CERRADOS)
     .select(
       "ted.id",
       "ted.connection_id",
@@ -71,6 +75,7 @@ router.get("/resumen", async (req, res) => {
 
     const registros = await mgmtDb("totem_estado_diario as ted")
       .leftJoin( "connections as c", "c.id", "ted.connection_id" )
+      .whereRaw(SIN_CERRADOS)
       .whereRaw( "ted.fecha = CURRENT_DATE" )
       .select(
         "ted.codLocal",
@@ -156,6 +161,7 @@ router.get("/reporte", async (req, res) => {
 
     const query = mgmtDb("totem_estado_diario as t")
       .join("connections as c", "c.id", "t.connection_id")
+      .where("c.cerrado", false)
       .leftJoin("empresas as e", "e.id", "c.empresa_id")
       .whereBetween("t.fecha", [desde, hasta])
       .select(
@@ -215,6 +221,7 @@ router.get("/:codLocal", async (req, res) => {
 
     const registros = await mgmtDb("totem_estado_diario as ted")
       .leftJoin("connections as c", "c.id", "ted.connection_id" )
+      .whereRaw(SIN_CERRADOS)
       .where("ted.codLocal",codLocal)
       .whereRaw("ted.fecha = CURRENT_DATE")
       .select(
@@ -260,6 +267,7 @@ router.get("/:codLocal/:totemNumero",async (req, res) => {
       const registro =
         await mgmtDb("totem_estado_diario as ted")
           .leftJoin("connections as c", "c.id","ted.connection_id")
+          .whereRaw(SIN_CERRADOS)
           .where("ted.codLocal",codLocal)
           .where("ted.totem_numero",totemNumero)
           .whereRaw("ted.fecha = CURRENT_DATE")

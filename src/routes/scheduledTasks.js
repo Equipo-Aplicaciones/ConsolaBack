@@ -290,6 +290,7 @@ router.get("/:id/results", async (req, res) => {
       .leftJoin("connections as c", "c.id", "r.connection_id")
       .select("r.id","r.connection_id","c.codLocal","c.name as nombre","r.estado","r.mensaje","r.created_at")
       .where("r.task_id", req.params.id)
+      .whereRaw("COALESCE(c.cerrado, false) = false")
       .orderBy("c.codLocal");
     res.json(resultados);
 

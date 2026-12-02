@@ -146,6 +146,10 @@ router.get("/", allowRoles("Admin", "N1", "N2"),async (req, res) => {
               .where(
                 "c_empresa.empresa_id",
                 empresaId
+              )
+              .where(
+                "c_empresa.cerrado",
+                false
               );
           }
         );
@@ -221,10 +225,19 @@ router.get("/", allowRoles("Admin", "N1", "N2"),async (req, res) => {
         await db(
           "gestiones_locales as gl"
         )
+          .join(
+            "connections as c",
+            "c.id",
+            "gl.connection_id"
+          )
           .leftJoin(
             "estados as e",
             "e.id",
             "gl.estado_id"
+          )
+          .where(
+            "c.cerrado",
+            false
           )
           .select(
             "gl.gestion_id",
@@ -338,6 +351,10 @@ router.get("/", allowRoles("Admin", "N1", "N2"),async (req, res) => {
           )
           .whereNotNull(
             "c.empresa_id"
+          )
+          .where(
+            "c.cerrado",
+            false
           )
           .groupBy(
             "gl.gestion_id",
@@ -612,6 +629,10 @@ router.get("/:id", allowRoles("Admin", "N1", "N2"),async (req, res) => {
             "gl.gestion_id",
             id
           )
+          .where(
+            "c.cerrado",
+            false
+          )
           .orderBy(
             "c.empresa_id",
             "asc"
@@ -761,6 +782,10 @@ router.post("/",allowRoles("Admin","N2"), async (req, res) => {
           .whereIn(
             "id",
             idsLocales
+          )
+          .where(
+            "cerrado",
+            false
           );
 
       if (
@@ -1117,6 +1142,10 @@ router.post("/:id/locales",allowRoles("Admin", "N2"), async (req, res) => {
           .whereIn(
             "id",
             idsLocales
+          )
+          .where(
+            "cerrado",
+            false
           );
 
       if (
@@ -1759,6 +1788,11 @@ router.post(
           "gestiones_locales as gl"
         )
           .join(
+            "connections as c",
+            "c.id",
+            "gl.connection_id"
+          )
+          .join(
             "estados as e",
             "e.id",
             "gl.estado_id"
@@ -1766,6 +1800,10 @@ router.post(
           .where(
             "gl.gestion_id",
             id
+          )
+          .where(
+            "c.cerrado",
+            false
           )
           .where(
             "e.grupo",

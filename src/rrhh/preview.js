@@ -110,7 +110,8 @@ export async function generarPreview(fileBuffer, usuarioId = null, empresa) {
     )
     .where({
       empresa_id:
-        empresaConfig.id
+        empresaConfig.id,
+      cerrado: false
     });
 
   const mapaLocales =

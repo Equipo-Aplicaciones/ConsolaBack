@@ -102,6 +102,7 @@ router.get("/zonal/id/:userId",  async (req, res) => {
   try {
     const result = await mgmtDb("connections")
       .select("codLocal", "name","zonal","empresa_id")
+      .where("cerrado", false)
       .where(function () {
         this.whereNull("zonal")
             .orWhere("zonal", req.params.userId);
@@ -128,11 +129,12 @@ router.get("/", async (req, res) => {
   const userId = req.user.id;
   const role = req.user.role;
 
-  let query = `SELECT c.id, c.name, c.host, c.created_by, c.created_at, c."codLocal", c.empresa_id FROM connections c`;
+  // Los locales cerrados no se listan
+  let query = `SELECT c.id, c.name, c.host, c.created_by, c.created_at, c."codLocal", c.empresa_id FROM connections c WHERE c.cerrado = false`;
   const params = [];
 
   if (role === "Zonal") {
-    query += ` WHERE c.zonal = ?`;
+    query += ` AND c.zonal = ?`;
     params.push(userId);
   }
     
@@ -177,6 +179,7 @@ router.get("/paneladmin",  async (req, res) => {
     const query = mgmtDb("connections")
       .select("id", "name", "host", "codLocal", "zonal",
         "kiosko", "ck", "kds", "c_kds", "llamador", "c_llamador", "created_at","activo", "rut", "razon_social","empresa_id", "formato", "caracteristicas")
+      .where("cerrado", false)
       .orderBy("name", "asc");
 
     if (search) {
@@ -409,28 +412,41 @@ router.patch("/estado/:id", async (req, res) => {
   res.json({ ok: true });
 });
 
-// ✅ Eliminar
-router.delete("/:id", allowRoles("Admin"), async (req, res) => {
+// ✅ Cerrar local (reemplaza al eliminar): el local cerró definitivamente. Deja de aparecer en
+// todos los listados y procesos pero conserva su historial. Solo Admin.
+router.patch("/:id/cerrar", allowRoles("Admin"), async (req, res) => {
   try {
     const anterior = await mgmtDb("connections").where({ id: req.params.id }).first();
 
-    await mgmtDb("connections").where({ id: req.params.id }).del();
-
-    if (anterior) {
-      await logMenuChange({
-        entidad: "connection",
-        entidadId: req.params.id,
-        campo: "baja_local",
-        valorAnterior: `${anterior.name} (codLocal ${anterior.codLocal})`,
-        valorNuevo: null,
-        usuario: req.user.username,
-        rol: req.user.role,
-      });
+    if (!anterior) {
+      return res.status(404).json({ error: "El local no existe" });
     }
 
+    if (anterior.cerrado) {
+      return res.status(409).json({ error: "El local ya está cerrado" });
+    }
+
+    await mgmtDb("connections").where({ id: req.params.id }).update({
+      cerrado: true,
+      activo: false,
+      cerrado_at: mgmtDb.fn.now(),
+      cerrado_por: req.user.id,
+    });
+
+    await logMenuChange({
+      entidad: "connection",
+      entidadId: req.params.id,
+      campo: "cierre_local",
+      valorAnterior: `${anterior.name} (codLocal ${anterior.codLocal})`,
+      valorNuevo: "Cerrado",
+      usuario: req.user.username,
+      rol: req.user.role,
+    });
+
     res.json({ ok: true });
-  } catch {
-    res.status(500).json({ error: "Error al eliminar conexión" });
+  } catch (error) {
+    console.error("Error cerrando local:", error);
+    res.status(500).json({ error: "Error al cerrar el local" });
   }
 });
 

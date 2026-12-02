@@ -26,8 +26,9 @@ router.get("/", async (req, res) => {
             m.pedya,
             m.justo
         FROM connections c
-        INNER JOIN menu_locales m 
+        INNER JOIN menu_locales m
             ON m.idcodlocal = c."codLocal"
+        WHERE c.cerrado = false
         ORDER BY c.name
     `);
 
@@ -108,6 +109,7 @@ router.post("/agregar",allowRoles("Admin"),async (req, res) => {
       // 1️⃣ Validar que el local exista en connections
       const localExiste = await mgmtDb("connections")
         .where("codLocal", codLocal)
+        .where("cerrado", false)
         .first();
 
       if (!localExiste) {
@@ -150,6 +152,7 @@ router.get("/locales-disponibles",allowRoles("Admin"),
       const locales = await mgmtDb("connections as c")
         .leftJoin("menu_locales as ml", "ml.idcodlocal", "c.codLocal")
         .whereNull("ml.idcodlocal")
+        .where("c.cerrado", false)
         .select(
           "c.codLocal",
           "c.name"

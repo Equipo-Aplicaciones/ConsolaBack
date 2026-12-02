@@ -96,6 +96,7 @@ router.get("/sinzonal", async (req, res) => {
   try {
     const result = await mgmtDb("connections")
       .select("codLocal", "name")
+      .where("cerrado", false)
       .whereNull("zonal");
     log("Locales sin zonal:", result);
     res.json(result);

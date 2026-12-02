@@ -6,6 +6,11 @@ import {allowRoles} from "../middleware/roleMiddleware.js";
 
 const router = express.Router();
 
+// Condición SQL para dejar fuera los registros de locales cerrados. `columna` es la columna
+// logs."codLocal" (texto) de la consulta.
+const SIN_LOCALES_CERRADOS = (columna) =>
+  `${columna} NOT IN (SELECT CAST("codLocal" AS TEXT) FROM connections WHERE cerrado = true)`;
+
 const DIAS_ES = {
   Sunday: "Domingo",
   Monday: "Lunes",
@@ -163,6 +168,7 @@ router.get("/productosagotados",allowRoles("Admin"), async (req, res) => {
           mgmtDb.raw('c."codLocal" = l."codLocal"::integer')
         );
       })
+      .where("c.cerrado", false)
       .where("l.valorNuevo", false)
       .where("l.created_at", ">=", desde)
       .andWhere("l.created_at", "<", hastaPlus)
@@ -396,6 +402,7 @@ router.get("/incidence-by-day", async (req, res) => {
     )
     .whereBetween("l.created_at", [dateFrom, dateTo])
     .andWhere("l.valorNuevo", false)
+    .whereRaw(SIN_LOCALES_CERRADOS('l."codLocal"'))
     .groupByRaw(`1, 2, 3`)
     .orderByRaw(`1 asc, 2 asc`);
 
@@ -428,6 +435,7 @@ router.get("/export", async (req, res) => {
         requiereCorreccion: true
       })
       .whereBetween("created_at", [dateFrom, dateTo])
+      .whereRaw(SIN_LOCALES_CERRADOS('logs."codLocal"'))
       .groupByRaw("to_char(created_at, 'YYYY-MM-DD'), \"codLocal\", \"nombre_articulo\"")
       .orderBy(["codLocal","fecha"]);
 
@@ -571,6 +579,7 @@ router.get("/agotados-resumen", async (req, res) => {
         requiereCorreccion: true
       })
       .whereBetween("created_at", [dateFrom, dateTo])
+      .whereRaw(SIN_LOCALES_CERRADOS('logs."codLocal"'))
       .groupByRaw("to_char(created_at, 'YYYY-MM-DD'), \"codLocal\",\"articuloCodigo\",\"nombre_articulo\"")
       .orderBy([
         { column: "fecha", order: "asc" },
