@@ -4,7 +4,6 @@ import { allowRoles } from "../middleware/roleMiddleware.js";
 import {
   ESTADOS_APERTURA,
   FORMATOS,
-  PLANTILLA,
   EMAIL_VALIDO,
   detectarClaves,
   notificarItem
@@ -115,6 +114,7 @@ const consultaItems = () =>
     .select(
       "i.id",
       "i.apertura_id",
+      "i.plantilla_id",
       "i.clave",
       "i.grupo",
       "i.titulo",
@@ -252,17 +252,20 @@ router.post("/", async (req, res) => {
         const cumplidas = local ? await detectarClaves(local.id, trx) : new Set();
         const ahora = new Date();
 
-        await trx("apertura_items").insert(
-          PLANTILLA.map((t, i) => {
-            const detectado = cumplidas.has(t.clave);
+        const plantilla = await trx("apertura_item_plantilla").orderBy("orden").orderBy("id");
+
+        if (plantilla.length) await trx("apertura_items").insert(
+          plantilla.map((t) => {
+            const detectado = Boolean(t.clave) && cumplidas.has(t.clave);
 
             return {
               apertura_id: aperturaId,
+              plantilla_id: t.id,
               clave: t.clave,
               grupo: t.grupo,
               titulo: t.titulo,
               descripcion: t.descripcion,
-              orden: i + 1,
+              orden: t.orden,
               // Por defecto el responsable es quien crea la apertura
               asignado_a: req.user.id,
               completado: detectado,
@@ -495,22 +498,58 @@ router.post("/:id/items", async (req, res) => {
       return res.status(400).json({ error: asignacion.error });
     }
 
-    const { maximo } = await db("apertura_items").where({ apertura_id: apertura.id }).max("orden as maximo").first();
+    const grupo = limpiar(cuerpo.grupo, 60);
+    const descripcion = limpiar(cuerpo.descripcion, 5000);
 
-    const [item] = await db("apertura_items")
-      .insert({
-        apertura_id: apertura.id,
-        grupo: limpiar(cuerpo.grupo, 60),
-        titulo,
-        descripcion: limpiar(cuerpo.descripcion, 5000),
-        orden: Number(maximo || 0) + 1,
-        fecha_limite: fecha ?? null,
-        // Sin indicación, el responsable por defecto es quien lo crea
-        ...(asignacion ? asignacion.campos : { asignado_a: req.user.id })
-      })
-      .returning("id");
+    // El ítem entra a la lista estándar y se agrega a esta apertura y a todas las que están en
+    // preparación; así las aperturas nuevas también lo traen. Completado, responsable y fecha límite
+    // son propios de cada apertura: en las demás el responsable por defecto es su creador.
+    const itemId = await db.transaction(async (trx) => {
+      const { maximo } = await trx("apertura_item_plantilla").max("orden as maximo").first();
+      const orden = Number(maximo || 0) + 1;
 
-    const itemId = item.id ?? item;
+      const [plantilla] = await trx("apertura_item_plantilla")
+        .insert({ grupo, titulo, descripcion, orden })
+        .returning("id");
+
+      const plantillaId = plantilla.id ?? plantilla;
+
+      const [item] = await trx("apertura_items")
+        .insert({
+          apertura_id: apertura.id,
+          plantilla_id: plantillaId,
+          grupo,
+          titulo,
+          descripcion,
+          orden,
+          fecha_limite: fecha ?? null,
+          // Sin indicación, el responsable por defecto es quien lo crea
+          ...(asignacion ? asignacion.campos : { asignado_a: req.user.id })
+        })
+        .returning("id");
+
+      const otras = await trx("aperturas")
+        .where({ estado: "EN_PREPARACION" })
+        .whereNot({ id: apertura.id })
+        .select("id", "creado_por");
+
+      if (otras.length) {
+        await trx("apertura_items").insert(
+          otras.map((otra) => ({
+            apertura_id: otra.id,
+            plantilla_id: plantillaId,
+            grupo,
+            titulo,
+            descripcion,
+            orden,
+            asignado_a: otra.creado_por
+          }))
+        );
+      }
+
+      return item.id ?? item;
+    });
+
     const correo = cuerpo.notificar ? await enviarYResumir(itemId) : undefined;
 
     res.status(201).json({ id: itemId, correo });
@@ -524,7 +563,7 @@ router.post("/:id/items", async (req, res) => {
 router.put("/items/:itemId", async (req, res) => {
   try {
     const cuerpo = req.body || {};
-    const item = await db("apertura_items").where({ id: req.params.itemId }).first("id");
+    const item = await db("apertura_items").where({ id: req.params.itemId }).first("id", "plantilla_id");
 
     if (!item) {
       return res.status(404).json({ error: "Ítem no encontrado" });
@@ -532,14 +571,19 @@ router.put("/items/:itemId", async (req, res) => {
 
     const cambios = { updated_at: db.fn.now() };
 
+    // Título, detalle y grupo son de la lista estándar: el cambio vale para todas las aperturas
+    const compartidos = {};
+
     if ("titulo" in cuerpo) {
       const titulo = limpiar(cuerpo.titulo, 200);
       if (!titulo) return res.status(400).json({ error: "Debe indicar el título del ítem" });
-      cambios.titulo = titulo;
+      compartidos.titulo = titulo;
     }
 
-    if ("descripcion" in cuerpo) cambios.descripcion = limpiar(cuerpo.descripcion, 5000);
-    if ("grupo" in cuerpo) cambios.grupo = limpiar(cuerpo.grupo, 60);
+    if ("descripcion" in cuerpo) compartidos.descripcion = limpiar(cuerpo.descripcion, 5000);
+    if ("grupo" in cuerpo) compartidos.grupo = limpiar(cuerpo.grupo, 60);
+
+    Object.assign(cambios, compartidos);
 
     if ("fecha_limite" in cuerpo) {
       const fecha = fechaOpcional(cuerpo.fecha_limite);
@@ -559,7 +603,20 @@ router.put("/items/:itemId", async (req, res) => {
       cambios.notificado_at = null;
     }
 
-    await db("apertura_items").where({ id: item.id }).update(cambios);
+    await db.transaction(async (trx) => {
+      await trx("apertura_items").where({ id: item.id }).update(cambios);
+
+      if (item.plantilla_id && Object.keys(compartidos).length) {
+        await trx("apertura_items")
+          .where({ plantilla_id: item.plantilla_id })
+          .whereNot({ id: item.id })
+          .update({ ...compartidos, updated_at: db.fn.now() });
+
+        await trx("apertura_item_plantilla")
+          .where({ id: item.plantilla_id })
+          .update({ ...compartidos, updated_at: db.fn.now() });
+      }
+    });
 
     const correo = cuerpo.notificar ? await enviarYResumir(item.id) : undefined;
 
@@ -616,13 +673,30 @@ router.post("/items/:itemId/notificar", async (req, res) => {
   }
 });
 
-/** DELETE /aperturas/items/:itemId */
+/**
+ * DELETE /aperturas/items/:itemId
+ * Sin parámetros quita el ítem solo de esa apertura. Con ?todas=1 (solo Admin) lo quita de todas las
+ * aperturas y de la lista estándar, así que tampoco lo traerán las aperturas nuevas.
+ */
 router.delete("/items/:itemId", async (req, res) => {
   try {
-    const borrados = await db("apertura_items").where({ id: req.params.itemId }).delete();
+    const todas = req.query.todas === "1";
 
-    if (!borrados) {
+    if (todas && req.user.role !== "Admin") {
+      return res.status(403).json({ error: "Solo un administrador puede quitar un ítem de todas las aperturas" });
+    }
+
+    const item = await db("apertura_items").where({ id: req.params.itemId }).first("id", "plantilla_id");
+
+    if (!item) {
       return res.status(404).json({ error: "Ítem no encontrado" });
+    }
+
+    if (todas && item.plantilla_id) {
+      // Los ítems de cada apertura se borran en cascada
+      await db("apertura_item_plantilla").where({ id: item.plantilla_id }).delete();
+    } else {
+      await db("apertura_items").where({ id: item.id }).delete();
     }
 
     res.json({ message: "Ítem eliminado" });

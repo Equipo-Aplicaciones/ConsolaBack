@@ -14,28 +14,7 @@ export const CORREO_RESPUESTA = process.env.APERTURAS_MAIL_RESPUESTA || "aplicac
 export const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Ítems que se precargan en cada apertura (se pueden agregar, quitar y editar después). `clave`
- * identifica el ítem para la autodetección en locales existentes.
- */
-export const PLANTILLA = [
-  { clave: "nombre_codigo", grupo: "Datos", titulo: "Definir nombre y código del local", descripcion: "Nombre comercial y código de local (único en la plataforma)." },
-  { clave: "empresa", grupo: "Datos", titulo: "Definir la empresa", descripcion: "Tarragona o Elemental - Pollo Stop." },
-  { clave: "razon_social", grupo: "Datos", titulo: "Razón social y RUT", descripcion: "Razón social y RUT con que opera el local." },
-  { clave: "formato", grupo: "Datos", titulo: "Definir el formato", descripcion: "Calle, Mall, Super o Terminal." },
-  { clave: "host", grupo: "Plataforma", titulo: "Servidor del local (host)", descripcion: "Dirección del servidor SQL del local; con ella se consultan las ventas, los tótems y las tareas." },
-  { clave: "registro_plataforma", grupo: "Plataforma", titulo: "Registrar el local en la plataforma", descripcion: "Alta del local en Administración > Locales." },
-  { clave: "zonal", grupo: "Plataforma", titulo: "Asignar zonal", descripcion: "Usuario zonal responsable del local." },
-  { clave: "equipamiento", grupo: "Plataforma", titulo: "Equipamiento: kiosko, KDS y llamador", descripcion: "Indicar cuáles tiene el local, con su cantidad o IP." },
-  { clave: "caracteristicas", grupo: "Plataforma", titulo: "Características técnicas", descripcion: "RAM, disco y demás datos del equipo del local." },
-  { clave: "horarios", grupo: "Operación", titulo: "Horarios base", descripcion: "Horario de atención de cada día de la semana." },
-  { clave: "menu", grupo: "Operación", titulo: "Menú y canales", descripcion: "Menú de origen, menú crítico y publicación en Uber, Rappi, PedidosYa y Justo." },
-  { clave: "totems", grupo: "Operación", titulo: "Monitoreo de tótems", descripcion: "Incluir los tótems del local en el monitoreo." },
-  { clave: "vendedores", grupo: "Operación", titulo: "Vendedores", descripcion: "Distribución de vendedores en el local." },
-  { clave: "activar", grupo: "Operación", titulo: "Activar el local", descripcion: "Dejar el local activo en la plataforma cuando ya esté operativo." }
-];
-
-/**
- * Claves de la plantilla que los datos de un local existente ya cumplen. Solo se detecta lo que se
+ * Claves de la lista estándar (tabla `apertura_item_plantilla`) que los datos de un local existente ya cumplen. Solo se detecta lo que se
  * puede comprobar con certeza; el resto (equipamiento, tótems, vendedores) queda para marcar a mano.
  */
 export async function detectarClaves(connectionId, db = mgmtDb) {
@@ -54,15 +33,8 @@ export async function detectarClaves(connectionId, db = mgmtDb) {
   if (hayTexto(local.host)) claves.add("host");
   if (local.zonal) claves.add("zonal");
   if (local.activo) claves.add("activar");
-  if (local.caracteristicas && Object.keys(local.caracteristicas).length > 0) claves.add("caracteristicas");
 
-  const [horarios, menu] = await Promise.all([
-    db("local_horarios_base").where({ connection_id: connectionId }).first("id"),
-    db("menu_locales").where({ idcodlocal: local.codLocal }).first("id")
-  ]);
-
-  if (horarios) claves.add("horarios");
-  if (menu) claves.add("menu");
+  if (await db("menu_locales").where({ idcodlocal: local.codLocal }).first("id")) claves.add("menu");
 
   return claves;
 }
