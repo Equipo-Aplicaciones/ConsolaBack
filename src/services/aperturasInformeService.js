@@ -33,6 +33,14 @@ const fechaCorta = (valor) => {
   return `${d}/${m}/${a}`;
 };
 
+// Día en hora de Santiago de una marca de tiempo (Date o texto): "05/12/2026"
+const fechaDia = (valor) =>
+  valor
+    ? new Date(valor)
+        .toLocaleDateString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "2-digit", year: "numeric" })
+        .replace(/-/g, "/")
+    : "";
+
 const fechaHora = (valor) =>
   valor
     ? new Date(valor).toLocaleString("es-CL", { timeZone: "America/Santiago", dateStyle: "short", timeStyle: "short" })
@@ -97,7 +105,7 @@ export function generarInformeApertura({ apertura, items, respaldos = new Map(),
       ["Empresa", apertura.empresa_nombre || "-"],
       ["Formato", FORMATOS_TEXTO[apertura.formato] || "-"],
       ["Fecha de apertura", apertura.fecha_apertura ? fechaCorta(apertura.fecha_apertura) : "Pendiente"],
-      ["Creada por", `${apertura.creado_por_nombre || "-"} el ${fechaCorta(String(apertura.created_at).slice(0, 10))}`]
+      ["Creada por", `${apertura.creado_por_nombre || "-"} el ${fechaDia(apertura.created_at)}`]
     ];
 
     for (const [nombre, valor] of datos) {
