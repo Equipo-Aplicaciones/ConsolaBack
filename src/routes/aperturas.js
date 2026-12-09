@@ -6,6 +6,7 @@ import {
   FORMATOS,
   EMAIL_VALIDO,
   detectarClaves,
+  listarExternos,
   notificarItem
 } from "../services/aperturasService.js";
 
@@ -165,6 +166,20 @@ router.get("/usuarios", async (_req, res) => {
   } catch (error) {
     console.error("Error listando usuarios para aperturas:", error);
     res.status(500).json({ error: "Error obteniendo usuarios" });
+  }
+});
+
+/* =====================================================
+   GET /aperturas/externos
+   Personas externas ya asignadas en cualquier apertura, para elegirlas de nuevo.
+===================================================== */
+
+router.get("/externos", async (_req, res) => {
+  try {
+    res.json(await listarExternos(db));
+  } catch (error) {
+    console.error("Error listando personas externas de aperturas:", error);
+    res.status(500).json({ error: "Error obteniendo las personas externas" });
   }
 });
 
