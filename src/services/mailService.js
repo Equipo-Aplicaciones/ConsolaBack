@@ -26,7 +26,8 @@ export async function enviarCorreoAlerta({
   cc = null,
   bcc = null,
   usarCc = true,
-  usarBcc = false
+  usarBcc = false,
+  replyTo = null
 }) {
 
   try {
@@ -56,6 +57,11 @@ export async function enviarCorreoAlerta({
     /* COPIA OCULTA */
     if (usarBcc && bcc) {
       mailOptions.bcc = String(bcc).trim();
+    }
+
+    /* RESPONDER A */
+    if (replyTo && String(replyTo).trim() !== "") {
+      mailOptions.replyTo = String(replyTo).trim();
     }
 
     console.log("Enviando correo a:", mailOptions.to);

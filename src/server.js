@@ -30,6 +30,7 @@ import savedQueriesRouter from "./routes/savedQueries.js";
 import ayudaRouter from "./routes/ayuda.js";
 import editorMenuRouter from "./routes/editorMenu.js";
 import incidenciasRouter from "./routes/incidencias.js";
+import aperturasRouter from "./routes/aperturas.js";
 import auditoriaBoletasRouter from "./routes/auditoriaBoletas.js";
 
 
@@ -39,6 +40,7 @@ import { initCronJobs } from "./jobs/distibucionAlert.js";
 import { initScheduledTaskJob } from "./jobs/scheduledTaskJob.js";
 import { tareaCodigosQuemables } from "./jobs/tareaCodigosQuemables.js";
 import { copiaCodigosEmpresa2 } from "./jobs/copiaCodigosEmpresa2.js";
+import { aperturasAlert } from "./jobs/aperturasAlert.js";
 import { totemsStatusJob } from "./jobs/totemsStatusJob.js";
 import { iniciarVendedorScheduler } from "./jobs/vendedorScheduler.js";
 
@@ -47,6 +49,7 @@ if (process.env.DISABLE_CRON_JOBS !== "true") {
   initCronJobs();
   tareaCodigosQuemables();
   copiaCodigosEmpresa2();
+  aperturasAlert();
   totemsStatusJob();
   iniciarVendedorScheduler();
 }
@@ -102,7 +105,7 @@ app.use("/auth", authRouter);
 
 // ✅ SPA fallback (debe ir al final, después de todas las rutas)
 if (serveFrontend) {
-  app.get(/^(?!\/(auth|docs-ayuda|editor-menu|incidencias|auditoria-boletas|connections|query|logs|users|reports|menu-locales|articulos|horarios-base|horarios-especiales|ventas|actualizaciones|notificaciones|scheduled-tasks | vendedores | empresas | totems | gestiones | estados | saved-queries )).*/, (req, res, next) => {
+  app.get(/^(?!\/(auth|docs-ayuda|editor-menu|incidencias|aperturas|auditoria-boletas|connections|query|logs|users|reports|menu-locales|articulos|horarios-base|horarios-especiales|ventas|actualizaciones|notificaciones|scheduled-tasks | vendedores | empresas | totems | gestiones | estados | saved-queries )).*/, (req, res, next) => {
     // Excluir rutas API del backend
     if (
       req.originalUrl.startsWith("/auth") ||
@@ -128,6 +131,7 @@ if (serveFrontend) {
       req.originalUrl.startsWith("/docs-ayuda") ||
       req.originalUrl.startsWith("/editor-menu") ||
       req.originalUrl.startsWith("/incidencias") ||
+      req.originalUrl.startsWith("/aperturas") ||
       req.originalUrl.startsWith("/auditoria-boletas")
     ) {
       return next();
@@ -161,6 +165,7 @@ app.use("/saved-queries", savedQueriesRouter)
 app.use("/docs-ayuda", ayudaRouter)
 app.use("/editor-menu", editorMenuRouter)
 app.use("/incidencias", incidenciasRouter)
+app.use("/aperturas", aperturasRouter)
 app.use("/auditoria-boletas", auditoriaBoletasRouter)
 
 // Cron jobs
