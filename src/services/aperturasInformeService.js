@@ -50,7 +50,7 @@ const fechaHora = (valor) =>
 export function responsableTexto(item) {
   if (item.asignado_a) return item.usuario_nombre || "Usuario";
   if (item.asignado_externo_email) {
-    return `${item.asignado_externo_nombre || item.asignado_externo_email} (externo)`;
+    return item.asignado_externo_nombre || item.asignado_externo_email;
   }
   return "Sin asignar";
 }
