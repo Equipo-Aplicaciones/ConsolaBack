@@ -14,6 +14,23 @@ export const CORREO_RESPUESTA = process.env.APERTURAS_MAIL_RESPUESTA || "aplicac
 export const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
+ * Personas externas que ya se asignaron a algún ítem, de cualquier apertura, para ofrecerlas al asignar
+ * otro ítem. Una por correo (sin distinguir mayúsculas); el nombre es el más reciente que se le puso.
+ */
+export async function listarExternos(db = mgmtDb) {
+  const { rows } = await db.raw(`
+    SELECT DISTINCT ON (lower(asignado_externo_email))
+           lower(asignado_externo_email) AS email,
+           asignado_externo_nombre AS nombre
+    FROM apertura_items
+    WHERE asignado_externo_email IS NOT NULL AND asignado_externo_email <> ''
+    ORDER BY lower(asignado_externo_email), (asignado_externo_nombre IS NULL), updated_at DESC, id DESC
+  `);
+
+  return rows.sort((a, b) => String(a.nombre || a.email).localeCompare(String(b.nombre || b.email), "es"));
+}
+
+/**
  * Claves de la lista estándar (tabla `apertura_item_plantilla`) que los datos de un local existente ya cumplen. Solo se detecta lo que se
  * puede comprobar con certeza; el resto (equipamiento, tótems, vendedores) queda para marcar a mano.
  */
