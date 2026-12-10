@@ -130,6 +130,10 @@ export async function notificarItem(itemId, { db = mgmtDb, enviar = enviarCorreo
     return { ok: false, status: 404, error: "El ítem no existe" };
   }
 
+  if (item.completado) {
+    return { ok: false, status: 409, error: "El ítem ya está completado: no se envían avisos. Desmárquelo si necesita avisar de nuevo" };
+  }
+
   const email = String(item.usuario_email || item.asignado_externo_email || "").trim().toLowerCase();
   const nombre = item.usuario_nombre || item.asignado_externo_nombre || email;
 
