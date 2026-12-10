@@ -1,4 +1,5 @@
 import express from "express";
+import multer from "multer";
 import db from "../db/adminDb.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
 import {
@@ -9,6 +10,7 @@ import {
   listarExternos,
   notificarItem
 } from "../services/aperturasService.js";
+import { generarInformeApertura } from "../services/aperturasInformeService.js";
 
 const router = express.Router();
 
@@ -128,6 +130,8 @@ const consultaItems = () =>
       "i.asignado_externo_nombre",
       "i.asignado_externo_email",
       "i.notificado_at",
+      db.raw("EXISTS (SELECT 1 FROM apertura_item_respaldos r WHERE r.item_id = i.id) AS tiene_respaldo"),
+      db.raw("(SELECT r.nombre_archivo FROM apertura_item_respaldos r WHERE r.item_id = i.id) AS respaldo_nombre"),
       db.raw("to_char(i.fecha_limite, 'YYYY-MM-DD') AS fecha_limite"),
       db.raw("(i.fecha_limite < (now() AT TIME ZONE 'America/Santiago')::date AND NOT i.completado) AS vencido"),
       "ua.full_name as usuario_nombre",
@@ -685,6 +689,153 @@ router.post("/items/:itemId/notificar", async (req, res) => {
   } catch (error) {
     console.error("Error notificando ítem de apertura:", error);
     res.status(500).json({ error: "Error enviando el correo" });
+  }
+});
+
+/* =====================================================
+   IMAGEN DE RESPALDO DE UN ÍTEM (opcional, una por ítem)
+===================================================== */
+
+const MAX_IMAGEN_BYTES = 8 * 1024 * 1024;
+
+const subirImagen = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_IMAGEN_BYTES, files: 1 }
+}).single("file");
+
+// El tipo se comprueba por los primeros bytes del archivo, no solo por lo que declara el navegador
+function tipoDeImagen(buffer) {
+  if (buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
+
+  if (buffer.length > 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return "image/png";
+  }
+
+  return null;
+}
+
+/** PUT /aperturas/items/:itemId/respaldo   multipart con el campo «file» (JPG o PNG, hasta 8 MB). Reemplaza la anterior. */
+router.put("/items/:itemId/respaldo", (req, res) => {
+  subirImagen(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({
+        error: err.code === "LIMIT_FILE_SIZE" ? "La imagen supera el máximo de 8 MB" : "Error recibiendo la imagen"
+      });
+    }
+
+    try {
+      const archivo = req.file;
+
+      if (!archivo) {
+        return res.status(400).json({ error: "Debe seleccionar una imagen" });
+      }
+
+      const tipo = tipoDeImagen(archivo.buffer);
+
+      if (!tipo) {
+        return res.status(400).json({ error: "Solo se permiten imágenes JPG o PNG" });
+      }
+
+      if (!(await db("apertura_items").where({ id: req.params.itemId }).first("id"))) {
+        return res.status(404).json({ error: "Ítem no encontrado" });
+      }
+
+      const fila = {
+        nombre_archivo: Buffer.from(archivo.originalname, "latin1").toString("utf8").slice(0, 255),
+        tipo,
+        tamano: archivo.size,
+        contenido: archivo.buffer,
+        subido_por: req.user.id,
+        created_at: db.fn.now()
+      };
+
+      await db("apertura_item_respaldos")
+        .insert({ item_id: req.params.itemId, ...fila })
+        .onConflict("item_id")
+        .merge();
+
+      res.json({ message: "Imagen de respaldo guardada", nombre_archivo: fila.nombre_archivo });
+    } catch (error) {
+      console.error("Error guardando la imagen de respaldo:", error);
+      res.status(500).json({ error: "Error guardando la imagen" });
+    }
+  });
+});
+
+/** GET /aperturas/items/:itemId/respaldo   Devuelve la imagen. */
+router.get("/items/:itemId/respaldo", async (req, res) => {
+  try {
+    const respaldo = await db("apertura_item_respaldos").where({ item_id: req.params.itemId }).first();
+
+    if (!respaldo) {
+      return res.status(404).json({ error: "El ítem no tiene imagen de respaldo" });
+    }
+
+    res.setHeader("Content-Type", respaldo.tipo);
+    res.setHeader("Content-Length", respaldo.contenido.length);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(respaldo.nombre_archivo)}`);
+    res.send(respaldo.contenido);
+  } catch (error) {
+    console.error("Error obteniendo la imagen de respaldo:", error);
+    res.status(500).json({ error: "Error obteniendo la imagen" });
+  }
+});
+
+/** DELETE /aperturas/items/:itemId/respaldo */
+router.delete("/items/:itemId/respaldo", async (req, res) => {
+  try {
+    const borradas = await db("apertura_item_respaldos").where({ item_id: req.params.itemId }).delete();
+
+    if (!borradas) {
+      return res.status(404).json({ error: "El ítem no tiene imagen de respaldo" });
+    }
+
+    res.json({ message: "Imagen de respaldo eliminada" });
+  } catch (error) {
+    console.error("Error eliminando la imagen de respaldo:", error);
+    res.status(500).json({ error: "Error eliminando la imagen" });
+  }
+});
+
+/* =====================================================
+   GET /aperturas/:id/informe   Informe de la apertura en PDF
+===================================================== */
+
+router.get("/:id/informe", async (req, res) => {
+  try {
+    const apertura = await consultaAperturas().where("a.id", req.params.id).first();
+
+    if (!apertura) {
+      return res.status(404).json({ error: "Apertura no encontrada" });
+    }
+
+    const items = await consultaItems().where("i.apertura_id", apertura.id);
+
+    const filas = await db("apertura_item_respaldos as r")
+      .join("apertura_items as i", "i.id", "r.item_id")
+      .leftJoin("users as u", "u.id", "r.subido_por")
+      .where("i.apertura_id", apertura.id)
+      .select("r.item_id", "r.contenido", "r.tipo", "r.nombre_archivo", "r.created_at", "u.full_name as subido_por_nombre");
+
+    const respaldos = new Map(filas.map((f) => [Number(f.item_id), f]));
+
+    const pdf = await generarInformeApertura({
+      apertura,
+      items: items.map((i) => ({ ...i, id: Number(i.id) })),
+      respaldos,
+      generadoPor: req.user.full_name || req.user.username || ""
+    });
+
+    const nombre = `Informe_apertura_${String(apertura.nombre).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") || apertura.id}.pdf`;
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Length", pdf.length);
+    res.setHeader("Content-Disposition", `inline; filename="${nombre}"; filename*=UTF-8''${encodeURIComponent(nombre)}`);
+    res.send(pdf);
+  } catch (error) {
+    console.error("Error generando el informe de apertura:", error);
+    res.status(500).json({ error: "Error generando el informe" });
   }
 });
 
