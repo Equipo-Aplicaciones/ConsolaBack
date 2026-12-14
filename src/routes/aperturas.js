@@ -582,10 +582,14 @@ router.post("/:id/items", async (req, res) => {
 router.put("/items/:itemId", async (req, res) => {
   try {
     const cuerpo = req.body || {};
-    const item = await db("apertura_items").where({ id: req.params.itemId }).first("id", "plantilla_id");
+    const item = await db("apertura_items").where({ id: req.params.itemId }).first("id", "plantilla_id", "completado");
 
     if (!item) {
       return res.status(404).json({ error: "Ítem no encontrado" });
+    }
+
+    if (item.completado) {
+      return res.status(409).json({ error: "El ítem ya está completado: desmárquelo para poder editarlo" });
     }
 
     const cambios = { updated_at: db.fn.now() };
