@@ -260,7 +260,8 @@ router.get("/detalle/:id",  async (req, res) => {
         "c.rut as rut",
         "c.razon_social as razon_social",
         "c.empresa_id",
-        "c.formato"
+        "c.formato",
+        "c.caracteristicas"
       )
       .where("c.id", id)
       .first();
