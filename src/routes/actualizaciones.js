@@ -69,7 +69,12 @@ router.post("/", async (req, res) => {
     /* =========================
        INSERT BD
     ========================== */
-    await mgmtDb("actualizaciones").insert({ equipo, modulo, estado, fecha: fechaParseada, ip: req.ip });
+    // Un equipo puede reportar dos veces el mismo módulo en el mismo segundo: el último reporte
+    // reemplaza al anterior en vez de fallar por la llave única (equipo, modulo, fecha)
+    await mgmtDb("actualizaciones")
+      .insert({ equipo, modulo, estado, fecha: fechaParseada, ip: req.ip })
+      .onConflict(["equipo", "modulo", "fecha"])
+      .merge({ estado, ip: req.ip, created_at: mgmtDb.fn.now() });
 
     res.json({
       ok: true,
